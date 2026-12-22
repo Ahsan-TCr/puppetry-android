@@ -1,0 +1,32 @@
+# Android & Gradle
+.gradle/
+build/
+app/build/
+captures/
+local.properties
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Signing secrets (never commit)
+*.jks
+*.keystore
+
+# Keep Gradle wrapper jar
+!gradle/wrapper/gradle-wrapper.jar
+
+# IDEs & OS
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+*.log
+
+# Workspace host
+node_modules/
+dist/
+.env*
+!.env.example

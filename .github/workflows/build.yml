@@ -1,0 +1,132 @@
+name: Build Release APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Accept Android SDK Licenses
+        run: |
+          mkdir -p "${ANDROID_HOME:-/usr/local/lib/android/sdk}/licenses"
+          printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee" > "${ANDROID_HOME:-/usr/local/lib/android/sdk}/licenses/android-sdk-license"
+          printf "\n84831b9409646a918e30573bab4c9c91346d8abd" > "${ANDROID_HOME:-/usr/local/lib/android/sdk}/licenses/android-sdk-preview-license"
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Ensure Gradle wrapper is executable
+        run: |
+          if [ ! -f ./gradlew ]; then
+            gradle wrapper --gradle-version 9.3.1
+          fi
+          chmod +x ./gradlew
+
+      - name: Compute version from version.properties and git tags
+        run: |
+          source version.properties
+          BASE_CODE="${VERSION_CODE:-1}"
+          BASE_NAME="${VERSION_NAME:-1.0.0}"
+
+          LATEST_TAG="$(git tag --list 'v*' --sort=-v:refname | head -n 1 | sed 's/^v//')"
+          TAG_COUNT="$(git tag --list 'v*' | wc -l | tr -d ' ')"
+
+          if [ -n "$LATEST_TAG" ]; then
+            HIGHEST="$(printf '%s\n%s\n' "$BASE_NAME" "$LATEST_TAG" | sort -V | tail -n 1)"
+            if [ "$HIGHEST" = "$LATEST_TAG" ]; then
+              IFS='.' read -r MAJOR MINOR PATCH <<< "$LATEST_TAG"
+              NEW_VERSION="${MAJOR}.${MINOR}.$(( ${PATCH:-0} + 1 ))"
+            else
+              NEW_VERSION="$BASE_NAME"
+            fi
+            NEW_CODE=$(( BASE_CODE + TAG_COUNT ))
+          else
+            NEW_VERSION="$BASE_NAME"
+            NEW_CODE="$BASE_CODE"
+          fi
+
+          echo "APP_VERSION_NAME=${NEW_VERSION}" >> "$GITHUB_ENV"
+          echo "APP_VERSION_CODE=${NEW_CODE}" >> "$GITHUB_ENV"
+          echo "Resolved version: v${NEW_VERSION} (${NEW_CODE})"
+
+      - name: Configure release keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          LEGACY_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          LEGACY_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          SECRET_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          STORE_FILE="/tmp/release-keystore.jks"
+          STORE_PASS="${RELEASE_STORE_PASSWORD:-${LEGACY_STORE_PASSWORD:-app123456}}"
+          KEY_PASS="${RELEASE_KEY_PASSWORD:-${LEGACY_KEY_PASSWORD:-$STORE_PASS}}"
+          ALIAS_NAME="${SECRET_KEY_ALIAS:-releasekey}"
+
+          if [ -n "${KEYSTORE_BASE64:-}" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$STORE_FILE"
+            echo "Decoded provided release keystore."
+          else
+            keytool -genkeypair -noprompt \
+              -keystore "$STORE_FILE" \
+              -storepass "$STORE_PASS" \
+              -alias "$ALIAS_NAME" \
+              -keypass "$KEY_PASS" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN={{APP_NAME}},O=Android,C=US"
+            echo "Auto-generated private release keystore."
+          fi
+
+          echo "KEYSTORE_PATH=$STORE_FILE" >> "$GITHUB_ENV"
+          echo "STORE_PASSWORD=$STORE_PASS" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=$KEY_PASS" >> "$GITHUB_ENV"
+          echo "KEY_ALIAS=$ALIAS_NAME" >> "$GITHUB_ENV"
+
+      - name: Build release APK
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Rename release APK
+        run: |
+          APK_SOURCE="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' ! -name '*unsigned*' | head -n 1)"
+          APK_TARGET="app/build/outputs/apk/release/{{APP_NAME}}-v${APP_VERSION_NAME}-release.apk"
+          cp "$APK_SOURCE" "$APK_TARGET"
+
+      - name: Upload APK workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: "{{APP_NAME}}-v${{ env.APP_VERSION_NAME }}-release.apk"
+          path: "app/build/outputs/apk/release/{{APP_NAME}}-v${{ env.APP_VERSION_NAME }}-release.apk"
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "v${{ env.APP_VERSION_NAME }}"
+          name: "{{APP_NAME}} v${{ env.APP_VERSION_NAME }}"
+          generate_release_notes: true
+          files: "app/build/outputs/apk/release/{{APP_NAME}}-v${{ env.APP_VERSION_NAME }}-release.apk"
