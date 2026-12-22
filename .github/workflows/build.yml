@@ -96,7 +96,7 @@ jobs:
               -keyalg RSA \
               -keysize 2048 \
               -validity 10000 \
-              -dname "CN={{APP_NAME}},O=Android,C=US"
+              -dname "CN=nPuppeet,O=Android,C=US"
             echo "Auto-generated private release keystore."
           fi
 
@@ -111,14 +111,14 @@ jobs:
       - name: Rename release APK
         run: |
           APK_SOURCE="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' ! -name '*unsigned*' | head -n 1)"
-          APK_TARGET="app/build/outputs/apk/release/{{APP_NAME}}-v${APP_VERSION_NAME}-release.apk"
+          APK_TARGET="app/build/outputs/apk/release/nPuppeet-v${APP_VERSION_NAME}-release.apk"
           cp "$APK_SOURCE" "$APK_TARGET"
 
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: "{{APP_NAME}}-v${{ env.APP_VERSION_NAME }}-release.apk"
-          path: "app/build/outputs/apk/release/{{APP_NAME}}-v${{ env.APP_VERSION_NAME }}-release.apk"
+          name: "nPuppeet-v${{ env.APP_VERSION_NAME }}-release.apk"
+          path: "app/build/outputs/apk/release/nPuppeet-v${{ env.APP_VERSION_NAME }}-release.apk"
           if-no-files-found: error
 
       - name: Publish GitHub Release
@@ -127,6 +127,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: "v${{ env.APP_VERSION_NAME }}"
-          name: "{{APP_NAME}} v${{ env.APP_VERSION_NAME }}"
+          name: "nPuppeet v${{ env.APP_VERSION_NAME }}"
           generate_release_notes: true
-          files: "app/build/outputs/apk/release/{{APP_NAME}}-v${{ env.APP_VERSION_NAME }}-release.apk"
+          files: "app/build/outputs/apk/release/nPuppeet-v${{ env.APP_VERSION_NAME }}-release.apk"

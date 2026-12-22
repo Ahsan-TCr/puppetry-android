@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "{{APP_NAME}}"
+rootProject.name = "nPuppeet"
 include(":app")

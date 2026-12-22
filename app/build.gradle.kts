@@ -47,7 +47,7 @@ val hasReleaseSigning = releaseKeystoreFile != null &&
     !envKeyPassword.isNullOrBlank()
 
 android {
-    namespace = "{{PACKAGE_NAME}}"
+    namespace = "com.app.pu"
     compileSdk {
         version = release(36) {
             minorApiLevel = 1
@@ -55,7 +55,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "{{PACKAGE_NAME}}"
+        applicationId = "com.app.pu"
         minSdk = 24
         targetSdk = 36
         versionCode = appVersionCode
